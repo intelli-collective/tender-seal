@@ -22,6 +22,25 @@ Run the suite against a fresh Compose project to keep registrations from a previ
 
 The API tests exercise concurrent SIWE nonce consumption, request-origin binding, ownership, immutable document fingerprints, deployment verification, concurrent registration retries, and event replay across a Hardhat checkpoint reorganization. The browser suite publishes two tenders, restores a sealed bid from another browser context, and verifies both supplier payment and buyer refund. For the separate three-supplier command-line fixture, start the local chain with `npm run chain` and run `npm run demo` in another terminal.
 
+## Load the HTML draft's example into the app
+
+With the local web server, Hardhat, and Docker services running, seed the workspace from the repository root:
+
+```sh
+npm --prefix apps/web run seed:demo
+```
+
+The seed creates four society jersey tenders with real contracts, private specifications, and on-chain activity. It waits for short bid windows to close on the local clock and prints direct links to each tender. A repeated run keeps the existing demo contracts and their current state.
+
+| Tender | Wallet | What to try |
+| --- | --- | --- |
+| Society jersey order | Hardhat account #0 | Review the three revealed bids and fund the 0.08 ETH award. |
+| Society jersey order · Open bidding | Hardhat supplier accounts #2–#4 | Save a backup and seal a quote. |
+| Society jersey order · Quote reveal | Hardhat supplier accounts #2–#4 | Import the matching sample backup from `apps/web/.demo/`. Files ending in `supplier-1`, `supplier-2`, and `supplier-3` correspond to accounts #2, #3, and #4. |
+| Society jersey order · Delivery dispute | Hardhat account #1 | Read the private delivery note and buyer evidence, then decide the dispute. |
+
+Run the indexer to see the seeded events in the activity panels. The seed reads the loopback `APP_ORIGIN` and `RPC_URL` from `apps/web/.env.local`. If the app uses another port, apply the same `APP_ORIGIN` to the web server and seed command and add the origin to the storage CORS setting. Keep the seeded backups local.
+
 ## ChainOps
 
 Connect the TenderSeal repository to a ChainOps project and configure the contract pipeline as follows.

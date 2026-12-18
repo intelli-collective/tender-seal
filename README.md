@@ -52,4 +52,4 @@ npm --prefix apps/web run indexer
 
 Visit http://localhost:3000 and connect an injected Ethereum wallet. Configure the wallet for chain ID `31337` at `http://127.0.0.1:8545` and use distinct funded Hardhat test accounts. The app displays deadlines in Sri Lanka time. Sign in to see your tenders and private documents. Copy a contract address to inspect public state, and save each supplier's private backup before submitting a bid.
 
-The [demo runbook](docs/demo.md) covers automated verification, ChainOps pipeline settings, and the Sepolia walkthrough.
+Run `npm --prefix apps/web run seed:demo` with the local services running to open the HTML draft’s jersey examples in the app. The [demo runbook](docs/demo.md) covers automated verification, ChainOps pipeline settings, and the Sepolia walkthrough.

@@ -2,7 +2,10 @@
 
 TenderSeal is a sealed-bid procurement and escrow dApp designed as a full-stack ChainOps demo. A buyer invites suppliers to quote on an order, funds the winning bid, and settles payment after delivery or a dispute.
 
-**Project status:** Six UI screens are available as an interactive prototype with simulated transactions. The contract, web app, and backend are planned. The demo uses test ETH.
+**Project status:** TenderSeal includes the escrow contract, wallet-connected workspace, wallet sign-in, PostgreSQL-backed drafts and tender registration, private document storage, and a confirmed-event indexer. The local demo uses test ETH.
+
+- [Interface draft](Tender_Escrow_UI_Draft.html)
+- [Full-stack implementation plan](Tender_Escrow_Full_Stack_Plan.md)
 
 ## How it works
 
@@ -13,7 +16,7 @@ TenderSeal is a sealed-bid procurement and escrow dApp designed as a full-stack 
 
 The demo follows a campus society ordering 30 jerseys from three suppliers.
 
-## Planned stack
+## Stack
 
 | Layer | Technology |
 | --- | --- |
@@ -23,5 +26,30 @@ The demo follows a campus society ordering 30 jerseys from three suppliers.
 | App data and files | PostgreSQL and private S3-compatible storage |
 | Tender activity | TypeScript worker that indexes confirmed contract events |
 
-Wallets sign contract transactions directly. Order documents and dispute evidence stay in private storage, with document hashes recorded on-chain.
+Wallets sign contract transactions directly. Private documents are held in S3-compatible storage, with verified fingerprints recorded on-chain. The app checks live wallet roles before granting access.
 
+## Run locally
+
+Use Node.js 24 and Docker Compose. From the repository root:
+
+```sh
+npm ci
+npm test
+npm run export:contract
+docker compose up -d --wait
+cp -n apps/web/.env.example apps/web/.env.local
+npm --prefix apps/web ci
+npm --prefix apps/web run services:setup
+npm run chain
+```
+
+In separate terminals:
+
+```sh
+npm --prefix apps/web run dev
+npm --prefix apps/web run indexer
+```
+
+Visit http://localhost:3000 and connect an injected Ethereum wallet. Configure the wallet for chain ID `31337` at `http://127.0.0.1:8545` and use distinct funded Hardhat test accounts. The app displays deadlines in Sri Lanka time. Sign in to see your tenders and private documents. Copy a contract address to inspect public state, and save each supplier's private backup before submitting a bid.
+
+Run `npm --prefix apps/web run seed:demo` with the local services running to open the HTML draft’s jersey examples in the app. The [demo runbook](docs/demo.md) covers automated verification, ChainOps pipeline settings, and the Sepolia walkthrough.

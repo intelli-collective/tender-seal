@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Procurement Escrow – UI Draft</title>
+<style>
+:root{color-scheme:light;--canvas:#f5f6f1;--surface:#fff;--ink:#18251f;--muted:#526159;--line:#dce4da;--subtle:#eff2ec;--pine:#163c30;--action:#256049;--green-soft:#e4f0e7;--amber:#80501f;--amber-soft:#f8eddb;--white-soft:#e2eee6;--radius:9px}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}button,a,input,select{outline-offset:4px}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--action)}
+button{cursor:pointer}a{color:inherit;text-decoration:none}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,3.65vw,52px);line-height:1.05;letter-spacing:-.064em;font-weight:680}h2{font-size:20px;line-height:1.2;letter-spacing:-.035em;font-weight:665}h3{font-size:15px;letter-spacing:-.012em}small,.muted,.hint{color:var(--muted)}small,.hint{font-size:13px}strong{font-weight:650}code,.mono{font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}time,.amount,.eth{font-variant-numeric:tabular-nums}.amount{font-weight:670}.nowrap{white-space:nowrap}
+.top{height:72px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:0 31px;gap:16px}
+.brand{display:inline-flex;align-items:center;gap:12px;font-size:17px;font-weight:720;letter-spacing:-.045em;white-space:nowrap}
+.mark{display:grid;align-content:center;gap:3px;width:34px;height:34px;background:var(--pine);border-radius:8px;padding:8px}
+.mark i{height:2px;background:#e5eee7;border-radius:1px}.mark i:nth-child(2){width:12px}
+.top-meta{display:flex;align-items:center;gap:14px;font-size:13px}.prototype{color:var(--muted);white-space:nowrap}.wallet{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:var(--surface);white-space:nowrap}.avatar{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:5px;background:var(--green-soft);color:var(--pine);font-size:11px;font-weight:750}.wallet code{color:var(--muted);font-size:11px}
+.shell{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:calc(100dvh - 72px);margin:auto;max-width:1800px}
+.rail{border-right:1px solid var(--line);padding:28px 16px 23px 19px;display:flex;flex-direction:column;gap:25px}
+.nav-group{display:grid;gap:3px}.nav-group+.nav-group{margin-top:20px}.nav-label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:700;color:var(--muted);padding:0 11px 6px}.nav-group a{font-size:13px;font-weight:550;padding:9px 11px;display:flex;align-items:center;gap:9px;border-radius:6px;min-height:39px}.nav-group a:hover{background:var(--subtle)}.nav-group a[aria-current=page]{color:var(--pine);background:#e6ede3;font-weight:700}.nav-dot{display:inline-block;width:9px;height:9px;border-radius:2px;border:1px solid #718378;flex:0 0 auto}.nav-group a[aria-current=page] .nav-dot{background:var(--action);border-color:var(--action)}
+.rail-footer{margin-top:auto;border-top:1px solid var(--line);padding:16px 8px 0 11px;font-size:12px;color:var(--muted)}.rail-footer strong{color:var(--ink);display:block;font-size:13px}
+main{min-width:0;width:min(100%,1300px);padding:34px 44px 56px}
+.crumb{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:13px;margin-bottom:18px}.crumb a{font-weight:650}.crumb a:hover{text-decoration:underline}.crumb .slash{color:#839087}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:26px}.hero-text p{margin-top:11px;color:var(--muted);max-width:60ch}.hero-actions{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;border-radius:5px;font-size:12px;font-weight:660;background:var(--green-soft);color:#285740;white-space:nowrap}.pill::before{width:6px;height:6px;background:currentColor;border-radius:50%;content:""}.pill.wait{color:var(--amber);background:var(--amber-soft)}.pill.neutral{color:#4e6256;background:#edf0eb}.hero .pill{margin-bottom:10px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.88fr);gap:22px;align-items:start}.stack{display:grid;gap:18px;min-width:0}.panel{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);min-width:0}.pad{padding:21px 23px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 16px}.section-head small{white-space:nowrap}
+.process{display:grid;grid-template-columns:repeat(5,1fr);list-style:none;margin:0 0 23px;padding:17px 19px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}.process li{position:relative;display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:540;z-index:0}.process li::before{content:"";width:10px;height:10px;border:1px solid #9caea0;background:white;border-radius:50%;z-index:1}.process li:not(:last-child)::after{content:"";position:absolute;height:1px;background:var(--line);left:12px;right:0;top:5px;z-index:0}.process li.done::before{border-color:var(--action);background:var(--action)}.process li.active::before{border:3px solid var(--action)}.process li.active{color:var(--pine);font-weight:740}.process li.done::after{background:#9fbaa9}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th{font-size:11px;text-transform:uppercase;letter-spacing:.085em;color:var(--muted);background:#f8f9f6;font-weight:700;white-space:nowrap}td,th{padding:11px 14px;border-bottom:1px solid var(--line)}tr:last-child td{border:0}td:last-child,th:last-child{text-align:right}.winner td{background:#f0f6ef}.table-box{border:1px solid var(--line);border-radius:7px;overflow:auto}.table-link{font-weight:670}.table-link:hover{text-decoration:underline}.table-box .subcell{display:block;color:var(--muted);font-size:12px;margin-top:2px}.register{padding:0}.register .table-box{border:0}.register-head{padding:18px 21px;border-bottom:1px solid var(--line)}.register td,.register th{padding:15px 19px}
+.dark{border-color:var(--pine);background:var(--pine);color:#fbfff9}.dark .muted,.dark small,.dark .kv dt{color:#c9ddd0}.dark h2{font-size:19px}.dark .eth{font-size:clamp(34px,4vw,53px);line-height:1.05;letter-spacing:-.065em;font-weight:640;margin:13px 0 3px}.eth span{font-size:.37em;font-weight:620;letter-spacing:0}.dark .kv{margin:17px 0}.dark .kv>div{border-color:#406452}.dark .btn.light{background:#e6f1e7;border-color:#e6f1e7;color:#163c30}.dark .btn.light:hover{background:#fff}.dark p{font-size:13px;color:var(--white-soft)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--surface);color:var(--ink);border:1px solid #cfd9ce;border-radius:6px;padding:8px 12px;font-weight:665;line-height:1.55;font-size:13px;min-height:38px;text-align:center}.btn:hover{background:var(--subtle)}.btn.primary{background:var(--action);color:white;border-color:var(--action)}.btn.primary:hover{background:#1e513d}.btn.full{width:100%}.btn.danger{color:#78372b;background:#fff8f4;border-color:#ead2c8}.btn:disabled{opacity:.58;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}.actions.end{justify-content:flex-end}.notice{display:grid;gap:3px;background:#f0f4ed;border:1px solid #dce7da;border-radius:7px;padding:12px 14px;color:var(--pine);font-size:13px}.notice.warning{background:#fbf3e6;border-color:#f0dfc3;color:#704619}.notice strong{font-size:13px}
+.kv{margin:0}.kv>div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:9px 0;border-bottom:1px solid var(--line)}.kv>div:last-child{border:0;padding-bottom:0}.kv dt{color:var(--muted);font-size:13px}.kv dd{margin:0;text-align:right;font-size:13px;font-weight:600;overflow-wrap:anywhere}.file{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:7px;padding:11px 12px;margin-top:9px}.file-name{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:680;min-width:0;overflow-wrap:anywhere}.file-tag{border:1px solid var(--line);border-radius:4px;padding:3px 4px;color:var(--muted);font-size:9px;letter-spacing:.04em;flex:none}
+.activity{list-style:none;margin:2px 0 0;padding:0}.activity li{position:relative;display:grid;grid-template-columns:12px 1fr auto;align-items:baseline;gap:10px;padding:8px 0;font-size:13px}.activity li::before{content:"";align-self:center;width:7px;height:7px;background:#9ab4a4;border-radius:50%}.activity li time{color:var(--muted);font-size:12px}.metric-line{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}.metric-line .panel{min-width:180px;flex:1;padding:15px 17px}.metric-line strong{display:block;font-size:23px;letter-spacing:-.04em;margin-top:1px}.metric-line small{display:block}
+fieldset{border:0;padding:0;margin:0;min-width:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 14px}.form-grid .wide{grid-column:1/-1}.field{display:grid;gap:5px;font-size:13px;font-weight:650}.field input{width:100%;min-width:0;border:1px solid #d3ded2;background:#fff;border-radius:6px;padding:8px 10px;height:38px;font-size:14px;font-weight:500}.field input[type=file]{height:auto}.field input::file-selector-button{border:1px solid var(--line);border-radius:5px;background:var(--subtle);color:var(--ink);padding:4px 8px;margin-right:8px;font:inherit}.field .hint{font-weight:460}.input-unit{display:flex;align-items:center;position:relative}.input-unit input{padding-right:47px}.unit{position:absolute;right:10px;color:var(--muted);font-size:12px}.rule-list{padding-left:17px;margin:0;color:var(--muted);font-size:13px;display:grid;gap:9px}.spacer{margin-top:17px}.subtle-divider{margin:17px 0;border:0;border-bottom:1px solid var(--line)}.role-action + .role-action{margin-top:10px}
+dialog{border:1px solid var(--line);border-radius:11px;padding:23px;width:min(480px,calc(100vw - 30px));color:var(--ink);background:var(--surface)}dialog::backdrop{background:#13261f70}dialog p{margin-top:10px;color:var(--muted)}#toast{position:fixed;bottom:20px;right:22px;max-width:min(380px,calc(100vw - 44px));background:var(--pine);color:#fff;border-radius:7px;padding:11px 15px;font-size:13px;z-index:2}#toast[hidden]{display:none}.empty{padding:20px;color:var(--muted)}
+@media(max-width:1150px){.shell{grid-template-columns:207px minmax(0,1fr)}main{padding:31px 29px 48px}.grid{gap:17px}.pad{padding:18px 19px}.top{padding:0 23px}}
+@media(max-width:900px){.shell{grid-template-columns:176px minmax(0,1fr)}.rail{padding:18px 10px}.nav-group a{font-size:12px;padding:7px}.nav-label{padding-left:7px}.grid{grid-template-columns:1fr}.award-layout>.stack{display:contents}.award-layout .dark{order:-1}.award-layout .activity-card{order:1}.award-layout .order-details{order:2}.hero{align-items:flex-start}.top{height:60px}.shell{min-height:calc(100dvh - 60px)}main{padding:23px}.process{margin-bottom:17px}}
+@media(max-width:620px){.top{padding:0 14px}.brand{font-size:15px;gap:8px}.mark{width:29px;height:29px;padding:6px}.top-meta{gap:7px}.prototype,.wallet code{display:none}.wallet{padding:5px 7px;font-size:12px}.shell{display:block}.rail{padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);display:block;background:var(--surface)}.rail nav{display:flex;gap:5px;overflow-x:auto}.nav-group{display:flex;gap:4px}.nav-group+.nav-group{margin-top:0}.nav-group a{white-space:nowrap;padding:6px 8px;min-height:32px}.nav-label,.rail-footer,.nav-dot{display:none}main{padding:20px 14px 36px}.hero{display:grid;gap:9px;margin-bottom:18px}.hero-text p{margin-top:8px}.crumb{margin-bottom:12px}.metric-line{gap:7px}.metric-line .panel{min-width:101px;padding:9px}.metric-line strong{font-size:18px}.metric-line small{font-size:11px}.process{padding:12px 10px}.process li{font-size:10px;padding-right:6px}.activity li{grid-template-columns:10px 1fr}.activity li time{grid-column:2}.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}.register td,.register th{padding:9px 10px}.section-head small{white-space:normal}.top-meta .avatar{width:21px;height:21px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a href="#tenders" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> Procurement Escrow</a>
+  <div class="top-meta"><span class="prototype">UI draft · demo data</span><div class="wallet" id="wallet"></div></div>
+</header>
+<div class="shell">
+  <aside class="rail">
+    <nav aria-label="Draft screens">
+      <div class="nav-group">
+        <span class="nav-label">Workspace</span>
+        <a href="#tenders"><i class="nav-dot" aria-hidden="true"></i>Tender register</a>
+        <a href="#create"><i class="nav-dot" aria-hidden="true"></i>Create tender</a>
+      </div>
+      <div class="nav-group" id="scenario-nav">
+        <span class="nav-label">Tender views</span>
+        <a href="#award"><i class="nav-dot" aria-hidden="true"></i>Award &amp; funding</a>
+        <a href="#submit"><i class="nav-dot" aria-hidden="true"></i>Seal a quote</a>
+        <a href="#reveal"><i class="nav-dot" aria-hidden="true"></i>Reveal a quote</a>
+        <a href="#dispute"><i class="nav-dot" aria-hidden="true"></i>Resolve dispute</a>
+      </div>
+    </nav>
+    <div class="rail-footer"><strong>Moratuwa IT Society</strong>Sample workspace</div>
+  </aside>
+  <main id="main"></main>
+</div>
+<dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-copy"></p><form method="dialog" class="actions end"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="confirm">Confirm simulation</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+const tender = "Society jersey order";
+const roles = { buyer: ["BY","Buyer","0x7c2a…91f4"], supplier: ["SU","Supplier","0xc047…0b19"], arbiter: ["AR","Arbiter","0x20b6…72c9"] };
+const state = { funded: false, awardedOutcome: "", backedUp: false, sealed: false, imported: false, revealed: false, ruling: "", revealQuote: "0.080", quote: "0.080" };
+const main = document.querySelector("#main");
+const wallet = document.querySelector("#wallet");
+const paths = { tenders: "buyer", create: "buyer", award: "buyer", submit: "supplier", reveal: "supplier", dispute: "arbiter" };
+const labels = ["Bids", "Reveal", "Award & fund", "Delivery", "Settlement"];
+const badges = (text, kind = "") => '<span class="pill '+kind+'">'+text+'</span>';
+const hero = (title, copy, actions = "", status = "") => '<div class="hero"><div class="hero-text">'+status+'<h1>'+title+'</h1><p>'+copy+'</p></div>'+(actions ? '<div class="hero-actions">'+actions+'</div>' : '')+'</div>';
+const crumb = (id = "PE-024") => '<div class="crumb"><a href="#tenders">Tenders</a><span class="slash" aria-hidden="true">/</span><span class="mono">'+id+'</span></div>';
+const progress = active => '<ol class="process" aria-label="Tender progress">'+labels.map((step, i) => '<li class="'+(i === active ? "active" : i < active ? "done" : "")+'"'+(i === active ? ' aria-current="step"' : "")+'>'+step+'</li>').join("")+'</ol>';
+const kv = entries => '<dl class="kv">'+entries.map(([label,value]) => '<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join("")+'</dl>';
+const file = (name, kind, action) => '<div class="file"><span class="file-name"><span class="file-tag">'+kind+'</span>'+name+'</span><button class="btn" data-file="'+action+'">Open</button></div>';
+const displayQuote = quote => new Intl.NumberFormat("en", {minimumFractionDigits: 3, maximumSignificantDigits: 17}).format(Number(quote));
+const button = (label, action, css = "primary", extra = "") => '<button class="btn '+css+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+const activity = rows => '<ol class="activity">'+rows.map(([label, when]) => '<li><span>'+label+'</span><time>'+when+'</time></li>').join("")+'</ol>';
+const head = (title, detail = "") => '<div class="section-head"><h2>'+title+'</h2>'+(detail ? '<small>'+detail+'</small>' : "")+'</div>';
+const tenderDetails = () => '<section class="panel pad order-details">'+head("Order details")+kv([["Quantity","30 jerseys"],["Buyer","Moratuwa IT Society"],["Invited suppliers","3 wallets"],["Network","Local test network"]])+file("Jersey specification","TXT","spec")+'</section>';
+const money = (title, amount, subtitle, rows, action) => '<section class="panel pad dark"><h2>'+title+'</h2><div class="eth">'+amount+' <span>ETH</span></div><p>'+subtitle+'</p>'+kv(rows)+(action ? '<div class="spacer">'+action+'</div>' : "")+'</section>';
+function register() {
+  return '<div class="crumb">Procurement workspace</div>'+hero("Tender register","Open a tender to check its next deadline and escrow status.",'<a class="btn primary" href="#create">New tender</a>')+
+    '<div class="metric-line"><div class="panel"><small>Active tenders</small><strong>1</strong></div><div class="panel"><small>Awaiting action</small><strong>'+(state.awardedOutcome ? "0" : "1")+'</strong></div><div class="panel"><small>Escrow held</small><strong>'+ (state.funded && !state.awardedOutcome ? "0.080" : "0.000")+' ETH</strong></div></div>'+
+    '<section class="panel register"><div class="register-head"><h2>My tenders</h2></div><div class="table-box"><table><thead><tr><th>Tender</th><th>Stage</th><th>Next action</th><th></th></tr></thead><tbody>'+
+    '<tr><td><a class="table-link" href="#award">'+tender+'</a><span class="subcell mono">PE-024</span></td><td>'+badges(state.awardedOutcome || (state.funded ? "Delivery review" : "Awarded"), state.funded ? "" : "wait")+'</td><td class="muted">'+(state.awardedOutcome ? "Settlement recorded" : state.funded ? "Review delivery" : "Fund by 25 Jan, 18:00")+'</td><td><a class="btn" href="#award">Open tender</a></td></tr></tbody></table></div></section>'+
+    '<section class="panel pad spacer">'+head("Recent activity","Sri Lanka time")+activity([["Ceylon Kit Co. won PE-024 at 0.080 ETH","23 Jan · 18:05"],["Quote reveal closed for PE-024","23 Jan · 18:00"],["Three supplier invitations recorded","19 Jan · 17:30"]])+'</section>';
+}
+function create() {
+  return crumb("New tender")+hero("Create a tender","Set the order terms, supplier wallets and deadlines.")+
+    '<div class="grid"><form id="tender-form" class="stack"><section class="panel pad">'+head("Order specification")+
+    '<fieldset class="form-grid"><label class="field wide">Tender name<input name="name" value="Society jersey order" required></label><label class="field">Quantity<input type="number" value="30" min="1" required></label><label class="field">Specification file<input type="file" accept=".pdf,.txt,.md" aria-describedby="spec-hint"><span class="hint" id="spec-hint">Sample specification is prefilled for this draft.</span></label></fieldset></section>'+
+    '<section class="panel pad">'+head("Invite suppliers","3 wallets")+
+    '<fieldset class="form-grid"><label class="field wide">Ceylon Kit Co.<input value="0xc047000000000000000000000000000000000b19" required></label><label class="field wide">Island Stitch<input value="0xa11300000000000000000000000000000000c7f2" required></label><label class="field wide">Mora Sportswear<input value="0x5d87000000000000000000000000000000000f60" required></label></fieldset></section>'+
+    '<div class="actions end" style="margin-top:0"><a class="btn" href="#tenders">Back to tenders</a><button class="btn primary" type="submit">Review deployment</button></div></form>'+
+    '<div class="stack"><section class="panel pad">'+head("Deadlines","Sri Lanka time")+
+    '<fieldset class="form-grid"><label class="field wide">Commit closes<input form="tender-form" type="datetime-local" value="2027-01-22T18:00" required></label><label class="field wide">Reveal closes<input form="tender-form" type="datetime-local" value="2027-01-23T18:00" required></label><label class="field wide">Funding closes<input form="tender-form" type="datetime-local" value="2027-01-25T18:00" required></label></fieldset></section>'+
+    '<section class="panel pad">'+head("Dispute arbiter")+'<label class="field">Arbiter wallet<input form="tender-form" value="0x20b60000000000000000000000000000000072c9" required></label><p class="hint spacer">Supplier invitations, deadlines and the arbiter are fixed once the tender is deployed.</p></section></div></div>';
+}
+function award() {
+  const status = state.awardedOutcome || (state.funded ? "Delivery review" : "Awaiting funding");
+  const panels = state.awardedOutcome ?
+    '<section class="panel pad">'+head("Payment outcome")+kv([["Status",state.awardedOutcome],["Award amount","0.080 ETH"],["Winning supplier","Ceylon Kit Co."]])+'</section>' :
+    state.funded ?
+    '<section class="panel pad">'+head("Review delivery","Review ends 29 Jan, 14:20")+
+    file("Signed delivery note","TXT","delivery")+'<div class="actions">'+button("Accept delivery","accept")+button("Open a dispute","open-dispute","danger")+'</div></section>' :
+    '<section class="panel pad">'+head("Revealed quotes","3 of 3 revealed")+'<div class="table-box"><table><thead><tr><th>Supplier</th><th>Quote</th><th>Result</th></tr></thead><tbody><tr class="winner"><td><strong>Ceylon Kit Co.</strong><span class="subcell mono">0xc047…0b19</span></td><td class="amount nowrap">0.080 ETH</td><td>'+badges("Awarded")+'</td></tr><tr><td>Island Stitch<span class="subcell mono">0xa113…c7f2</span></td><td class="amount nowrap">0.090 ETH</td><td class="muted">Revealed</td></tr><tr><td>Mora Sportswear<span class="subcell mono">0x5d87…0f60</span></td><td class="amount nowrap">0.100 ETH</td><td class="muted">Revealed</td></tr></tbody></table></div></section>';
+  const funding = state.awardedOutcome ? money("Award amount","0.080","Settlement recorded.",[["Supplier","Ceylon Kit Co."]]) :
+    state.funded ? money("Escrow held","0.080","Delivery is ready for review.",[["Supplier","Ceylon Kit Co."],["Network","Local test network"]]) :
+    money("Fund the escrow","0.080","Pay the winning quote in test ETH.",[["Supplier","Ceylon Kit Co."],["Fund by","25 Jan · 18:00"],["Network","Local test network"]],button("Review funding","fund","light full"));
+  return crumb()+hero(tender,"Thirty custom jerseys for the Moratuwa IT Society.", "", badges(status,state.funded ? "" : "wait"))+
+    progress(state.awardedOutcome ? 4 : state.funded ? 3 : 2)+'<div class="grid award-layout"><div class="stack">'+panels+
+      '<section class="panel pad activity-card">'+head("Activity","Sri Lanka time")+activity([
+        ...(state.funded ? [["Escrow funded with 0.080 ETH","24 Jan · 17:35"]] : []),
+        ["Award finalized for Ceylon Kit Co.","23 Jan · 18:05"],["Reveal window closed","23 Jan · 18:00"],["Supplier commitments closed","22 Jan · 18:00"]
+      ])+'</section></div><div class="stack">'+funding+tenderDetails()+'</div></div>';
+}
+function submit() {
+  return crumb()+hero("Seal your quote","Submit a quote for the "+tender.toLowerCase()+".","",badges(state.sealed ? "Quote committed" : "Bidding open"))+
+    progress(0)+'<div class="grid"><div class="stack"><section class="panel pad">'+head("Quote amount")+
+    '<label class="field">Total for 30 jerseys<div class="input-unit"><input id="quote" type="number" min="0.000001" step="any" value="'+state.quote+'" '+(state.backedUp ? "readonly" : "")+'><span class="unit">ETH</span></div></label>'+
+    '<p class="hint spacer">The commitment hides the amount while the bidding phase is open.</p><hr class="subtle-divider">'+
+    '<div class="notice warning"><strong>Save your reveal backup</strong><span>The backup contains your private quote and secret. Keep it private until you reveal the bid.</span></div>'+
+    '<div class="actions">'+button("Download backup","backup","")+(state.sealed ? '<a href="#reveal" class="btn primary">Open reveal draft</a>' :
+      button("Submit sealed quote","seal","primary",state.backedUp ? "" : "disabled"))+'</div></section></div><div class="stack">'+tenderDetails()+
+    '<section class="panel pad">'+head("Bidding deadlines")+kv([["Commit closes","22 Jan · 18:00"],["Reveal closes","23 Jan · 18:00"]])+'</section></div></div>';
+}
+function reveal() {
+  return crumb()+hero("Reveal your quote","Import the bid backup to review the amount before it becomes public.","",badges(state.revealed ? "Quote revealed" : "Reveal open"))+
+    progress(1)+'<div class="grid"><div class="stack"><section class="panel pad">'+head("Restore bid backup")+
+    '<label class="field">Backup file<input type="file" id="bid-file" accept=".json,application/json"></label>'+
+    '<div class="actions">'+button("Use demo backup","sample","")+'</div><hr class="subtle-divider">'+
+    '<div class="notice"><strong>'+(state.imported ? "Demo backup matched" : "Waiting for backup")+'</strong><span>'+(state.imported ? "This draft is ready to simulate a reveal." : "The app checks the wallet and tender before enabling the reveal.")+'</span></div>'+
+    '<div class="actions">'+button(state.revealed ? "Quote revealed" : "Review reveal","reveal-now","primary",state.imported && !state.revealed ? "" : "disabled")+'</div></section></div><div class="stack">'+
+    '<section class="panel pad">'+head("Your commitment")+kv([["Wallet","0xc047…0b19"],["Tender","PE-024"],["Reveal closes","23 Jan · 18:00"],["Quote",state.imported ? displayQuote(state.revealQuote)+" ETH" : "Awaiting backup"]])+'</section>'+tenderDetails()+'</div></div>';
+}
+function dispute() {
+  return crumb()+hero("Resolve a delivery dispute","Review both parties’ evidence for the "+tender.toLowerCase()+".","",badges(state.ruling || "Dispute open",state.ruling ? "" : "wait"))+
+    progress(4)+'<div class="grid"><div class="stack"><section class="panel pad">'+head("Dispute record","PE-024")+kv([["Buyer","Moratuwa IT Society"],["Supplier","Ceylon Kit Co."],["Issue","Quantity mismatch"],["Escrow balance",state.ruling ? "0.000 ETH" : "0.080 ETH"]])+
+    '<hr class="subtle-divider"><h3>Evidence</h3>'+file("Buyer’s discrepancy note","TXT","buyer")+file("Supplier’s delivery note","TXT","delivery")+'</section>'+
+    '<section class="panel pad">'+head("Activity","Sri Lanka time")+activity([["Buyer opened a delivery dispute","28 Jan · 10:03"],["Supplier recorded delivery","27 Jan · 14:20"],["Buyer funded the escrow","24 Jan · 17:35"]])+'</section></div>'+
+    '<div class="stack"><section class="panel pad">'+head("Arbiter decision")+
+    (state.ruling ? '<div class="notice"><strong>'+state.ruling+'</strong><span>The chosen party can now withdraw the credit.</span></div>' :
+    '<p class="hint">Decision due 4 Feb, 10:03. If the deadline passes, the buyer can receive the refund.</p><div class="spacer role-action">'+button("Award 0.080 ETH to supplier","award-supplier","primary full")+'</div><div class="role-action">'+button("Refund 0.080 ETH to buyer","refund-buyer","danger full")+'</div>')+'</section>'+
+    '<section class="panel pad">'+head("Evidence fingerprints")+kv([["Buyer note",'<code>0x4911…c2f7</code>'],["Delivery record",'<code>0xd03a…f1e9</code>']])+'</section></div></div>';
+}
+const screens = { tenders: register, create, award, submit, reveal, dispute };
+let currentPage = "";
+let afterConfirmation = null;
+let toastTimer;
+const dialog = document.querySelector("#confirm");
+function render() {
+  const page = location.hash.slice(1);
+  const nextPage = Object.hasOwn(screens, page) ? page : "award";
+  const role = roles[paths[nextPage]];
+  if (currentPage !== nextPage) window.scrollTo(0, 0);
+  currentPage = nextPage;
+  wallet.innerHTML = '<span class="avatar" aria-hidden="true">'+role[0]+'</span><strong>'+role[1]+'</strong><code>'+role[2]+'</code>';
+  main.innerHTML = screens[nextPage]();
+  document.querySelectorAll(".rail a").forEach(a => {
+    if (a.hash === "#"+nextPage) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");
+  });
+}
+function confirmAction(title, copy, run) {
+  document.querySelector("#confirm-title").textContent = title;
+  document.querySelector("#confirm-copy").textContent = copy;
+  afterConfirmation = run;
+  dialog.returnValue = "";
+  dialog.showModal();
+}
+dialog.addEventListener("close",() => {
+  const action = afterConfirmation;
+  afterConfirmation = null;
+  if (dialog.returnValue === "confirm" && action) action();
+});
+function toast(text) {
+  const element = document.querySelector("#toast");
+  element.textContent = text;
+  element.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { element.hidden = true; }, 3900);
+}
+function download(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text],{type}));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 500);
+}
+const files = {
+  spec: ["Jersey specification","30 matching society jerseys. Include logo print, size list and packaging. This is demonstration data."],
+  delivery: ["Supplier’s delivery note","Dispatch record claims delivery of 30 jerseys on 27 January at 14:20. This is demonstration data."],
+  buyer: ["Buyer’s discrepancy note","The buyer reported counting 28 jerseys on receipt on 28 January. This is demonstration data."]
+};
+const actions = {
+  fund: () => confirmAction("Confirm 0.080 ETH funding","This draft will advance to a sample delivery review.", () => {
+    state.funded = true; render(); toast("Funding simulated. Delivery review opened.");
+  }),
+  accept: () => confirmAction("Accept delivery","Credit the supplier with 0.080 test ETH in this draft.", () => {
+    state.awardedOutcome = "Supplier credited"; render(); toast("Supplier credit simulated.");
+  }),
+  "open-dispute": () => confirmAction("Open a delivery dispute","Send the sample delivery case to the arbiter view.", () => {
+    location.hash = "dispute"; toast("Dispute opened in the draft.");
+  }),
+  backup: () => {
+    const input = document.querySelector("#quote");
+    if (!input.checkValidity()) { input.reportValidity(); return; }
+    state.backedUp = true;
+    state.quote = input.value;
+    download("PE-024_demo_bid_backup.json",JSON.stringify({prototype:true,tender:"PE-024",wallet:"0xc047…0b19",quoteEth:state.quote,secret:"prototype-only"},null,2),"application/json");
+    render();
+    document.querySelector("#quote").value = state.quote;
+    toast("Demo reveal backup downloaded.");
+  },
+  seal: () => confirmAction("Submit sealed quote","Record a sample commitment in this draft.", () => {
+    state.sealed = true; render(); document.querySelector("#quote").value = state.quote; toast("Commitment simulated.");
+  }),
+  sample: () => { state.imported = true; state.revealQuote = "0.080"; render(); toast("Demo backup loaded."); },
+  "reveal-now": () => confirmAction("Reveal your quote",displayQuote(state.revealQuote)+" ETH will be shown in the draft after you confirm.", () => {
+    state.revealed = true; render(); toast("Quote reveal simulated.");
+  }),
+  "award-supplier": () => confirmAction("Award the supplier 0.080 ETH","Make the supplier the withdrawal beneficiary in this draft.", () => {
+    state.ruling = "Supplier credited"; state.awardedOutcome = state.ruling; render(); toast("Supplier decision simulated.");
+  }),
+  "refund-buyer": () => confirmAction("Refund the buyer 0.080 ETH","Make the buyer the withdrawal beneficiary in this draft.", () => {
+    state.ruling = "Buyer credited"; state.awardedOutcome = state.ruling; render(); toast("Buyer refund simulated.");
+  })
+};
+main.addEventListener("click",event => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  const action = actions[target.dataset.action];
+  if (action) action();
+  const sampleFile = files[target.dataset.file];
+  if (sampleFile) {
+    const [title, copy] = sampleFile;
+    confirmAction(title,copy,() => toast("Sample document reviewed."));
+  }
+});
+main.addEventListener("submit",event => {
+  if (event.target.id !== "tender-form") return;
+  event.preventDefault();
+  confirmAction("Review deployment","The production app will ask the buyer wallet to deploy the tender with these terms.", () => {
+    location.hash = "tenders"; toast("Sample deployment reviewed.");
+  });
+});
+main.addEventListener("change",async event => {
+  if (event.target.id !== "bid-file" || !event.target.files.length) return;
+  try {
+    const parsed = JSON.parse(await event.target.files[0].text());
+    if (parsed.prototype !== true || parsed.tender !== "PE-024" || parsed.wallet !== "0xc047…0b19" || !Number.isFinite(Number(parsed.quoteEth)) || Number(parsed.quoteEth) <= 0) throw new Error();
+    state.imported = true;
+    state.revealQuote = String(Number(parsed.quoteEth));
+    render();
+    toast("Demo backup loaded.");
+  } catch { toast("Select the demo backup for this tender."); }
+});
+window.addEventListener("hashchange",render);
+render();
+</script>
+</body>
+</html>

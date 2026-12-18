@@ -1,0 +1,18 @@
+{
+  "name": "tender-seal-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "chain": "hardhat node",
+    "demo": "node scripts/demo.mjs",
+    "export:contract": "node scripts/export-contract.mjs"
+  },
+  "devDependencies": {
+    "hardhat": "3.24.0",
+    "viem": "2.58.14"
+  }
+}

@@ -8,7 +8,7 @@ import { publicRpcUrl, tenderChain } from "../lib/network";
 
 const config = createConfig({
   chains: [tenderChain],
-  connectors: [injected()],
+  connectors: [injected({ target: "metaMask" })],
   transports: { 31337: http(publicRpcUrl), 11155111: http(publicRpcUrl) },
   ssr: true,
 });

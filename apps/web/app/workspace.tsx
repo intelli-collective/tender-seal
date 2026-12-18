@@ -77,6 +77,8 @@ export function Workspace() {
   const queries = useQueryClient();
   const [screen, setScreen] = useState<Screen>({ view: "register" });
   const [inspectAddress, setInspectAddress] = useState("");
+  const [inspectError, setInspectError] = useState("");
+  const [search, setSearch] = useState("");
   const [review, setReview] = useState<Review>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -94,6 +96,9 @@ export function Workspace() {
     !!walletReady &&
     !!session.data?.wallet &&
     isAddressEqual(session.data.wallet, account);
+  const metaMaskConnector = connectors.find(
+    (connector) => connector.id === "metaMask",
+  );
   const draftsKey = ["drafts", account];
   const draftList = useQuery({
     queryKey: draftsKey,
@@ -139,8 +144,12 @@ export function Workspace() {
       : undefined;
 
   useEffect(() => {
-    const change = () => setScreen(readLocation());
-    change();
+    const change = () => {
+      setScreen(readLocation());
+      document.getElementById("workspace-content")?.focus();
+      window.scrollTo(0, 0);
+    };
+    setScreen(readLocation());
     window.addEventListener("hashchange", change);
     return () => window.removeEventListener("hashchange", change);
   }, []);
@@ -153,10 +162,10 @@ export function Workspace() {
     event.preventDefault();
     const value = inspectAddress.trim();
     if (!isAddress(value)) {
-      setError("Enter a valid tender contract address.");
+      setInspectError("Enter a valid tender contract address.");
       return;
     }
-    setError("");
+    setInspectError("");
     location.hash = getAddress(value);
   }
 
@@ -381,6 +390,12 @@ export function Workspace() {
   }
 
   const rows = signedIn ? (register.data ?? []) : [];
+  const term = search.trim().toLowerCase();
+  const visibleRows = rows.filter(
+    ({ record }) =>
+      record.title.toLowerCase().includes(term) ||
+      record.address.toLowerCase().includes(term),
+  );
   const activeCount = rows.filter(
     (row) => row.tender && row.tender.stage !== 7,
   ).length;
@@ -388,11 +403,29 @@ export function Workspace() {
     (sum, row) => sum + (row.tender?.escrowHeld ?? 0n),
     0n,
   );
+  const hasRegister = signedIn && !!register.data && !register.isError;
+  const hasChainTotals = hasRegister && rows.every((row) => row.tender);
+  const wrongNetwork = !!account && chainId !== tenderChain.id;
+  const registerPrompt = wrongNetwork
+    ? `Switch to ${tenderChain.name} to access your tenders.`
+    : account
+      ? "Sign a message with your wallet to see your tenders and drafts."
+      : "Connect your wallet and sign in to see your tenders and drafts.";
   const currentError =
     error || connect.error?.message || switchChain.error?.message;
 
   return (
     <>
+      <a
+        className="skip-link"
+        href="#workspace-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("workspace-content")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <header className="top">
         <a className="brand" href="#tenders">
           <span className="mark" aria-hidden="true">
@@ -402,62 +435,86 @@ export function Workspace() {
           </span>
           TenderSeal
         </a>
-        <div className="top-meta">
-          <span className="wallet-status">
-            {account && chainId !== tenderChain.id
-              ? "Wrong network"
-              : tenderChain.name}
-          </span>
-          {account ? (
-            <>
-              {chainId !== tenderChain.id && (
-                <button
-                  className="btn primary"
-                  type="button"
-                  onClick={() =>
-                    switchChain.mutate({ chainId: tenderChain.id })
-                  }
-                >
-                  Switch network
-                </button>
-              )}
-              {chainId === tenderChain.id && !signedIn && (
-                <button
-                  className="btn primary"
-                  type="button"
-                  disabled={!walletReady || busy || session.isLoading}
-                  onClick={signIn}
-                >
-                  Sign in
-                </button>
-              )}
-              <button
-                className="wallet"
-                type="button"
-                title="Disconnect wallet"
-                disabled={busy}
-                onClick={() => (signedIn ? signOut() : disconnect.mutate())}
-              >
-                <span className="avatar" aria-hidden="true">
-                  W
-                </span>
-                <span className="mono">{shortAddress(account)}</span>
-              </button>
-            </>
-          ) : (
-            <button
-              className="btn primary"
-              type="button"
-              disabled={connect.isPending}
-              onClick={() =>
-                connectors[0]
-                  ? connect.mutate({ connector: connectors[0] })
-                  : setError("Install an injected Ethereum wallet.")
+        <div className="top-workspace">
+          <span className="workspace-label">Procurement workspace</span>
+          <div className="top-meta">
+            <span
+              className={
+                wrongNetwork ? "wallet-status wrong-network" : "wallet-status"
               }
             >
-              {connect.isPending ? "Connecting…" : "Connect wallet"}
-            </button>
-          )}
+              {wrongNetwork ? "Wrong network" : tenderChain.name}
+            </span>
+            {account ? (
+              <>
+                {wrongNetwork && (
+                  <button
+                    className="btn primary"
+                    type="button"
+                    disabled={switchChain.isPending}
+                    onClick={() =>
+                      switchChain.mutate({ chainId: tenderChain.id })
+                    }
+                  >
+                    {switchChain.isPending ? "Switching…" : "Switch network"}
+                  </button>
+                )}
+                {chainId === tenderChain.id && !signedIn && (
+                  <button
+                    className="btn primary"
+                    type="button"
+                    disabled={!walletReady || busy || session.isLoading}
+                    onClick={signIn}
+                  >
+                    Sign in
+                  </button>
+                )}
+                <button
+                  className="wallet"
+                  type="button"
+                  title="Disconnect wallet"
+                  aria-label={`Disconnect wallet ${shortAddress(account)}`}
+                  disabled={busy}
+                  onClick={() => (signedIn ? signOut() : disconnect.mutate())}
+                >
+                  <span className="avatar" aria-hidden="true">
+                    W
+                  </span>
+                  <span className="mono">{shortAddress(account)}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                className="btn primary"
+                type="button"
+                disabled={connect.isPending || !metaMaskConnector}
+                onClick={() =>
+                  metaMaskConnector
+                    ? connect.mutate(
+                        { connector: metaMaskConnector },
+                        {
+                          onError: (failure) => {
+                            setError(
+                              failure instanceof Error
+                                ? `MetaMask connection failed: ${failure.message}`
+                                : "MetaMask connection failed. Unlock MetaMask and try again.",
+                            );
+                          },
+                        },
+                      )
+                    : setError(
+                        "MetaMask was not detected. Install or unlock the MetaMask browser extension, then reload this page.",
+                      )
+                }
+              >
+                {connect.isPending
+                  ? "Connecting to MetaMask…"
+                  : metaMaskConnector
+                    ? "Connect MetaMask"
+                    : "MetaMask unavailable"}
+              </button>
+            )}
+          </div>
         </div>
       </header>
       <div className="shell">
@@ -469,30 +526,33 @@ export function Workspace() {
                 href="#tenders"
                 aria-current={screen.view === "register" ? "page" : undefined}
               >
-                <i className="nav-dot" />
+                <span className="icon icon-grid" aria-hidden="true" />
                 Tender register
               </a>
               <a
                 href="#create"
                 aria-current={screen.view === "create" ? "page" : undefined}
               >
-                <i className="nav-dot" />
+                <span className="icon icon-plus" aria-hidden="true" />
                 Create tender
               </a>
               {activeAddress && (
                 <a href={`#${activeAddress}`} aria-current="page">
-                  <i className="nav-dot" />
+                  <span className="icon icon-document" aria-hidden="true" />
                   Tender workspace
                 </a>
               )}
             </div>
           </nav>
           <div className="rail-footer">
-            <strong>Procurement workspace</strong>
-            {tenderChain.name} · chain {tenderChain.id}
+            <span className="network-indicator" aria-hidden="true" />
+            <div>
+              <strong>{tenderChain.name}</strong>
+              Chain ID {tenderChain.id}
+            </div>
           </div>
         </aside>
-        <main>
+        <main id="workspace-content" tabIndex={-1}>
           {currentError && (
             <p className="notice warning" role="alert">
               {currentError}
@@ -505,131 +565,294 @@ export function Workspace() {
           )}
           {screen.view === "register" && (
             <>
-              <div className="crumb">Procurement workspace</div>
               <Hero
                 title="Tender register"
-                description="Open a tender to check its next deadline and escrow status."
+                description="Track sealed-bid tenders, upcoming deadlines and escrow balances in one workspace."
+                illustrated
                 action={
                   <a className="btn primary" href="#create">
+                    <span className="icon icon-plus" aria-hidden="true" />
                     New tender
                   </a>
                 }
               />
               <div className="metric-line">
                 <div className="panel">
+                  <span className="metric-icon">
+                    <span className="icon icon-document" aria-hidden="true" />
+                  </span>
                   <small>My tenders</small>
-                  <strong>{signedIn ? rows.length : "—"}</strong>
+                  <strong>{hasRegister ? rows.length : "—"}</strong>
                 </div>
                 <div className="panel">
+                  <span className="metric-icon">
+                    <span className="icon icon-clock" aria-hidden="true" />
+                  </span>
                   <small>Active tenders</small>
-                  <strong>{signedIn ? activeCount : "—"}</strong>
+                  <strong>{hasChainTotals ? activeCount : "—"}</strong>
                 </div>
                 <div className="panel">
+                  <span className="metric-icon">
+                    <span className="icon icon-lock" aria-hidden="true" />
+                  </span>
                   <small>Escrow held</small>
-                  <strong>{signedIn ? `${formatEther(held)} ETH` : "—"}</strong>
+                  <strong className="eth">
+                    {hasChainTotals ? (
+                      <>
+                        {formatEther(held)} <span>ETH</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </strong>
                 </div>
               </div>
-              <section className="panel register">
-                <div className="register-head">
-                  <h2>My tenders</h2>
-                </div>
-                {!signedIn ? (
-                  <p className="empty">
-                    Sign in to see tenders linked to your wallet.
-                  </p>
-                ) : register.isError ? (
-                  <p className="empty" role="alert">
-                    {message(register.error)}
-                  </p>
-                ) : register.isLoading ? (
-                  <p className="empty">Loading tenders…</p>
-                ) : !rows.length ? (
-                  <p className="empty">
-                    No published tenders are linked to this wallet.
-                  </p>
-                ) : (
-                  <div className="table-box">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Tender</th>
-                          <th>Stage</th>
-                          <th>Next deadline</th>
-                          <th>Workspace</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map(({ record, tender: data }) => (
-                          <tr key={record.address}>
-                            <td>
-                              <a
-                                className="table-link"
-                                href={`#${record.address}`}
-                              >
-                                {record.title}
-                              </a>
-                              <span className="subcell mono">
-                                {shortAddress(record.address)}
-                              </span>
-                            </td>
-                            <td>
-                              <span className="pill neutral">
-                                {data
-                                  ? outcomes[data.outcome] || stages[data.stage]
-                                  : "Chain unavailable"}
-                              </span>
-                            </td>
-                            <td>
-                              {data?.deadline ? dateTime(data.deadline) : "—"}
-                            </td>
-                            <td>
-                              <a className="btn" href={`#${record.address}`}>
-                                Open tender
-                              </a>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-              {signedIn && !!draftList.data?.drafts.length && (
-                <Panel title="Tender drafts" className="spacer">
-                  <Details
-                    rows={draftList.data.drafts.map((draft) => [
-                      draft.terms.title,
-                      <a
-                        key={draft.id}
-                        className="btn"
-                        href={`#draft/${draft.id}`}
+              <div className="register-layout">
+                <div className="stack">
+                  <section
+                    className="panel register"
+                    aria-labelledby="my-tenders"
+                  >
+                    <div className="register-head">
+                      <h2 id="my-tenders">My tenders</h2>
+                      {hasRegister && rows.length > 0 && (
+                        <label className="register-search">
+                          <span
+                            className="icon icon-search"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">
+                            Search tenders by name or address
+                          </span>
+                          <input
+                            type="search"
+                            placeholder="Search tenders"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                          />
+                        </label>
+                      )}
+                    </div>
+                    {!signedIn ? (
+                      <div className="register-empty">
+                        <span className="empty-icon">
+                          <span className="icon icon-lock" aria-hidden="true" />
+                        </span>
+                        <h3>
+                          {account
+                            ? "Sign in to your workspace"
+                            : "Your workspace is private"}
+                        </h3>
+                        <p>{registerPrompt}</p>
+                      </div>
+                    ) : register.isError ? (
+                      <div className="register-empty">
+                        <h3>Could not load tenders</h3>
+                        <p role="alert">{message(register.error)}</p>
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => void register.refetch()}
+                          disabled={register.isFetching}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : register.isLoading ? (
+                      <p className="register-empty" aria-live="polite">
+                        Loading tenders…
+                      </p>
+                    ) : !rows.length ? (
+                      <div className="register-empty">
+                        <span className="empty-icon">
+                          <span
+                            className="icon icon-document"
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <h3>No published tenders</h3>
+                        <p>Tenders linked to your wallet will appear here.</p>
+                      </div>
+                    ) : !visibleRows.length ? (
+                      <div className="register-empty" aria-live="polite">
+                        <h3>No matching tenders</h3>
+                        <p>Try a different name or contract address.</p>
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => setSearch("")}
+                        >
+                          Clear search
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        className="table-box"
+                        role="region"
+                        aria-label="Tender results"
+                        tabIndex={0}
                       >
-                        {draft.prepared ? "Recover deployment" : "Open draft"}
-                      </a>,
-                    ])}
-                  />
+                        <table role="table">
+                          <thead role="rowgroup">
+                            <tr role="row">
+                              <th role="columnheader" scope="col">
+                                Tender
+                              </th>
+                              <th role="columnheader" scope="col">
+                                Stage
+                              </th>
+                              <th role="columnheader" scope="col">
+                                Next deadline
+                              </th>
+                              <th role="columnheader" scope="col">
+                                <span className="sr-only">Workspace</span>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody role="rowgroup">
+                            {visibleRows.map(({ record, tender: data }) => (
+                              <tr key={record.address} role="row">
+                                <td role="cell" className="register-title">
+                                  <a
+                                    className="table-link"
+                                    href={`#${record.address}`}
+                                  >
+                                    {record.title}
+                                  </a>
+                                  <span className="subcell mono">
+                                    {shortAddress(record.address)}
+                                  </span>
+                                </td>
+                                <td role="cell">
+                                  <span
+                                    className="register-cell-label"
+                                    aria-hidden="true"
+                                  >
+                                    Stage
+                                  </span>
+                                  <span
+                                    className={
+                                      data
+                                        ? `pill ${data.stage === 7 ? "neutral" : ""}`
+                                        : "pill wait"
+                                    }
+                                  >
+                                    {data
+                                      ? outcomes[data.outcome] ||
+                                        stages[data.stage]
+                                      : "Chain unavailable"}
+                                  </span>
+                                </td>
+                                <td role="cell">
+                                  <span
+                                    className="register-cell-label"
+                                    aria-hidden="true"
+                                  >
+                                    Next deadline
+                                  </span>
+                                  {data?.deadline ? (
+                                    <time
+                                      dateTime={new Date(
+                                        Number(data.deadline) * 1000,
+                                      ).toISOString()}
+                                    >
+                                      {dateTime(data.deadline)}
+                                    </time>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                                <td role="cell" className="register-open">
+                                  <a
+                                    className="btn"
+                                    href={`#${record.address}`}
+                                    aria-label={`Open tender: ${record.title}`}
+                                  >
+                                    Open <span aria-hidden="true">↗</span>
+                                  </a>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                  {signedIn && !!draftList.data?.drafts.length && (
+                    <Panel title="Tender drafts">
+                      <Details
+                        rows={draftList.data.drafts.map((draft) => [
+                          draft.terms.title,
+                          <a
+                            key={draft.id}
+                            className="btn"
+                            href={`#draft/${draft.id}`}
+                          >
+                            {draft.prepared
+                              ? "Recover deployment"
+                              : "Open draft"}
+                          </a>,
+                          draft.id,
+                        ])}
+                      />
+                    </Panel>
+                  )}
+                  {signedIn && draftList.isError && (
+                    <Panel title="Tender drafts">
+                      <p className="hint" role="alert">
+                        {message(draftList.error)}
+                      </p>
+                      <div className="actions">
+                        <button
+                          className="btn"
+                          type="button"
+                          onClick={() => void draftList.refetch()}
+                          disabled={draftList.isFetching}
+                        >
+                          Retry drafts
+                        </button>
+                      </div>
+                    </Panel>
+                  )}
+                </div>
+                <Panel title="Inspect a tender" className="inspect-panel">
+                  <p className="hint">
+                    View the public status of any tender using its contract
+                    address.
+                  </p>
+                  <form onSubmit={inspect}>
+                    <label className="field">
+                      Contract address
+                      <input
+                        value={inspectAddress}
+                        onChange={(event) => {
+                          setInspectAddress(event.target.value);
+                          setInspectError("");
+                        }}
+                        placeholder="0x…"
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={!!inspectError}
+                        aria-describedby={
+                          inspectError ? "inspect-error" : undefined
+                        }
+                        required
+                      />
+                    </label>
+                    {inspectError && (
+                      <p className="hint error" id="inspect-error" role="alert">
+                        {inspectError}
+                      </p>
+                    )}
+                    <div className="actions">
+                      <button className="btn full" type="submit">
+                        Open contract <span aria-hidden="true">↗</span>
+                      </button>
+                    </div>
+                  </form>
                 </Panel>
-              )}
-              <Panel title="Inspect a tender" className="spacer">
-                <form onSubmit={inspect}>
-                  <label className="field">
-                    Contract address
-                    <input
-                      value={inspectAddress}
-                      onChange={(event) =>
-                        setInspectAddress(event.target.value)
-                      }
-                      placeholder="0x…"
-                      required
-                    />
-                  </label>
-                  <div className="actions">
-                    <button className="btn" type="submit">
-                      Open contract
-                    </button>
-                  </div>
-                </form>
-              </Panel>
+              </div>
             </>
           )}
           {screen.view === "create" &&

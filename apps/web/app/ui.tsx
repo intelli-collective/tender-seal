@@ -5,14 +5,16 @@ export function Hero({
   description,
   status,
   action,
+  illustrated = false,
 }: {
   title: string;
   description: string;
   status?: string;
   action?: ReactNode;
+  illustrated?: boolean;
 }) {
   return (
-    <div className="hero">
+    <div className={illustrated ? "hero hero-illustrated" : "hero"}>
       <div className="hero-text">
         {status && <span className="pill">{status}</span>}
         <h1>{title}</h1>
@@ -45,11 +47,11 @@ export function Panel({
   );
 }
 
-export function Details({ rows }: { rows: [string, ReactNode][] }) {
+export function Details({ rows }: { rows: [string, ReactNode, string?][] }) {
   return (
     <dl className="kv">
-      {rows.map(([label, value]) => (
-        <div key={label}>
+      {rows.map(([label, value, key]) => (
+        <div key={key ?? label}>
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>

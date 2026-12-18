@@ -48,8 +48,11 @@ export function CreateTender({
     existing?.deploymentHash ?? (existing ? pendingHash(existing.id) : ""),
   );
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    "save" | "deploy" | "discard"
+  >();
   const [discarding, setDiscarding] = useState(false);
+  const saving = !!pendingAction;
   const terms = draft?.terms;
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -69,7 +72,7 @@ export function CreateTender({
     };
 
     setError("");
-    setSaving(true);
+    setPendingAction(deploy ? "deploy" : "save");
     try {
       const suppliers = value("suppliers")
         .split(/[\s,]+/)
@@ -163,7 +166,7 @@ export function CreateTender({
           : "The draft could not be saved.",
       );
     } finally {
-      setSaving(false);
+      setPendingAction(undefined);
     }
   }
 
@@ -186,7 +189,7 @@ export function CreateTender({
   async function discard() {
     if (!draft || busy || saving || !ready) return;
     setError("");
-    setSaving(true);
+    setPendingAction("discard");
     try {
       await api(`tender-drafts/${draft.id}`, { method: "DELETE" });
       onBack();
@@ -197,7 +200,7 @@ export function CreateTender({
           : "Could not discard the draft.",
       );
     } finally {
-      setSaving(false);
+      setPendingAction(undefined);
       setDiscarding(false);
     }
   }
@@ -322,48 +325,6 @@ export function CreateTender({
                 </label>
               </div>
             </Panel>
-            {draft && (
-              <div className="actions">
-                <button
-                  type="button"
-                  className="btn danger"
-                  disabled={!ready || busy || saving}
-                  onClick={() => (discarding ? discard() : setDiscarding(true))}
-                >
-                  {discarding ? "Confirm discard" : "Discard draft"}
-                </button>
-                {discarding && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setDiscarding(false)}
-                  >
-                    Cancel discard
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="actions end">
-              <button type="button" className="btn" onClick={onBack}>
-                Back to tenders
-              </button>
-              <button
-                type="submit"
-                className="btn"
-                value="save"
-                disabled={!ready || busy || saving}
-              >
-                Save draft
-              </button>
-              <button
-                type="submit"
-                className="btn primary"
-                value="deploy"
-                disabled={!ready || busy || saving}
-              >
-                Review deployment
-              </button>
-            </div>
           </div>
           <div className="stack">
             <Panel title="Deadlines" detail="Sri Lanka time">
@@ -417,6 +378,56 @@ export function CreateTender({
                 />
               </div>
             </Panel>
+          </div>
+          <div className="form-footer">
+            {draft && (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn danger"
+                  disabled={!ready || busy || saving}
+                  onClick={() => (discarding ? discard() : setDiscarding(true))}
+                >
+                  {pendingAction === "discard"
+                    ? "Discarding…"
+                    : discarding
+                      ? "Confirm discard"
+                      : "Discard draft"}
+                </button>
+                {discarding && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setDiscarding(false)}
+                  >
+                    Cancel discard
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="actions end">
+              <button type="button" className="btn" onClick={onBack}>
+                Back to tenders
+              </button>
+              <button
+                type="submit"
+                className="btn"
+                value="save"
+                disabled={!ready || busy || saving}
+              >
+                {pendingAction === "save" ? "Saving…" : "Save draft"}
+              </button>
+              <button
+                type="submit"
+                className="btn primary"
+                value="deploy"
+                disabled={!ready || busy || saving}
+              >
+                {pendingAction === "deploy"
+                  ? "Preparing…"
+                  : "Review deployment"}
+              </button>
+            </div>
           </div>
         </form>
       )}

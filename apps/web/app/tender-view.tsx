@@ -3,14 +3,15 @@ import {
   encodeFunctionData,
   formatEther,
   isAddressEqual,
-  keccak256,
   parseEther,
   zeroAddress,
   zeroHash,
   type Address,
   type Hex,
 } from "viem";
-import { localChain } from "./providers";
+import { uploadDocument } from "../lib/api";
+import { TenderActivity, TenderDocuments } from "./tender-panels";
+import { tenderChain } from "../lib/network";
 import { tenderAbi } from "../generated/tender-escrow";
 import {
   commitmentFor,
@@ -60,7 +61,7 @@ export function TenderView({
   onReview,
   getSigner,
   onStatus,
-  save,
+  signedIn,
 }: {
   tender: Tender;
   title: string;
@@ -80,18 +81,19 @@ export function TenderView({
         to: Address;
         data: Hex;
         value?: bigint;
-        chain: typeof localChain;
+        chain: typeof tenderChain;
       }) => Promise<Hex>;
     };
   }>;
   onStatus: (message: string) => void;
-  save?: () => void;
+  signedIn: boolean;
 }) {
   const [quote, setQuote] = useState("");
   const [backup, setBackup] = useState<BidBackup>();
   const [restored, setRestored] = useState<BidBackup>();
   const [evidence, setEvidence] = useState<Hex>();
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
   const evidenceRequest = useRef(0);
   const backupRequest = useRef(0);
   const {
@@ -154,7 +156,7 @@ export function TenderView({
         onStatus("Awaiting wallet signature…");
         const hash = await wallet.sendTransaction({
           ...transaction,
-          chain: localChain,
+          chain: tenderChain,
         });
         onStatus(`Transaction pending • ${shortAddress(hash)}`);
         const receipt = await rpc.waitForTransactionReceipt({ hash });
@@ -225,12 +227,22 @@ export function TenderView({
       setError("Choose an evidence file between 1 byte and 10 MB.");
       return;
     }
+    setUploading(true);
     try {
-      const fingerprint = keccak256(new Uint8Array(await file.arrayBuffer()));
-      if (request === evidenceRequest.current) setEvidence(fingerprint);
-    } catch {
+      const { digest } = await uploadDocument(file, {
+        purpose: stage === 4 ? "delivery" : "dispute",
+        tenderAddress: address,
+      });
+      if (request === evidenceRequest.current) setEvidence(digest);
+    } catch (failure) {
       if (request === evidenceRequest.current)
-        setError("Could not read the evidence file.");
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Could not upload the evidence.",
+        );
+    } finally {
+      if (request === evidenceRequest.current) setUploading(false);
     }
   }
 
@@ -243,15 +255,8 @@ export function TenderView({
       </div>
       <Hero
         title={title}
-        description={`${role} · ${quantity ? `${quantity} units · ` : ""}Local test network`}
+        description={`${role} · ${quantity ? `${quantity} units · ` : ""}${tenderChain.name}`}
         status={status}
-        action={
-          save && (
-            <button type="button" className="btn" onClick={save}>
-              Save to register
-            </button>
-          )
-        }
       />
       <Progress stage={stage} />
       {error && (
@@ -468,17 +473,27 @@ export function TenderView({
                 )}
                 <label className="field spacer">
                   {stage === 4 ? "Delivery note" : "Dispute evidence"}
-                  <input type="file" onChange={hashEvidence} />
+                  <input
+                    type="file"
+                    accept=".pdf,.txt,.md,.png,.jpg,.jpeg"
+                    disabled={!signedIn || uploading}
+                    onChange={hashEvidence}
+                  />
                   <span className="hint">
-                    The contract records the fingerprint. Keep the original file
-                    for your records.
+                    {!signedIn
+                      ? "Sign in to upload private evidence."
+                      : uploading
+                        ? "Uploading and verifying…"
+                        : evidence
+                          ? "Private evidence verified."
+                          : "The file stays private. Its fingerprint is recorded on-chain."}
                   </span>
                 </label>
                 <div className="actions">
                   <button
                     type="button"
                     className={`btn ${stage === 4 ? "primary" : "danger"}`}
-                    disabled={!canWrite || !evidence}
+                    disabled={!canWrite || !signedIn || !evidence}
                     onClick={() =>
                       evidence &&
                       review(
@@ -563,6 +578,7 @@ export function TenderView({
               />
             </Panel>
           )}
+          <TenderActivity address={address} head={tender.blockNumber} />
         </div>
         <div className="stack">
           <Panel
@@ -597,7 +613,12 @@ export function TenderView({
                     ]
                   : []),
                 ...(deadline
-                  ? [["Phase deadline", dateTime(deadline)] as [string, string]]
+                  ? [
+                      [
+                        "Phase deadline",
+                        `${dateTime(deadline)}${expired ? " · closed" : ` · ~${(deadline - timestamp + 59n) / 60n} min left`}`,
+                      ] as [string, string],
+                    ]
                   : []),
                 ["Withdrawable credit", `${formatEther(credit)} ETH`],
               ]}
@@ -677,6 +698,11 @@ export function TenderView({
               ]}
             />
           </Panel>
+          <TenderDocuments
+            address={address}
+            account={account}
+            signedIn={signedIn}
+          />
           <Panel title="Bidding deadlines" detail="Sri Lanka time">
             <Details
               rows={[

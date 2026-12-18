@@ -19,9 +19,18 @@ import {
   isAddressEqual,
   zeroAddress,
   type Address,
+  type Hash,
+  type Hex,
 } from "viem";
 import { tenderAbi, tenderBytecode } from "../generated/tender-escrow";
-import { localChain } from "./providers";
+import {
+  api,
+  clearPendingHash,
+  savePendingHash,
+  type TenderRecord,
+  type DraftRecord,
+} from "../lib/api";
+import { tenderChain } from "../lib/network";
 import {
   dateTime,
   loadTender,
@@ -30,33 +39,32 @@ import {
   shortAddress,
   stages,
 } from "./escrow";
-import { CreateTender, type Deployment } from "./create-tender";
+import { CreateTender } from "./create-tender";
 import { TenderView } from "./tender-view";
-import { Details, Hero } from "./ui";
+import { Details, Hero, Panel } from "./ui";
 
-type Record = { address: Address; title: string; quantity?: number };
-type View = "register" | "create" | "tender";
+type Screen =
+  | { view: "register" }
+  | { view: "create"; draftId?: string }
+  | { view: "tender"; address: Address };
 type Review = { title: string; copy: string; execute: () => Promise<void> };
-
-const storageKey = `tender-seal:${localChain.id}:register`;
 const poll = { refetchInterval: 5_000, retry: false } as const;
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-function readRegister(): Record[] {
-  try {
-    const records: unknown = JSON.parse(
-      localStorage.getItem(storageKey) ?? "[]",
-    );
-    if (!Array.isArray(records)) return [];
-    return records.filter(
-      (item): item is Record =>
-        !!item &&
-        typeof item.address === "string" &&
-        isAddress(item.address) &&
-        typeof item.title === "string",
-    );
-  } catch {
-    return [];
-  }
+function readLocation(): Screen {
+  const hash = location.hash.slice(1);
+  if (hash === "create") return { view: "create" };
+  if (hash.startsWith("draft/") && uuidPattern.test(hash.slice(6)))
+    return { view: "create", draftId: hash.slice(6) };
+  if (isAddress(hash)) return { view: "tender", address: getAddress(hash) };
+  return { view: "register" };
+}
+
+function message(failure: unknown) {
+  if (failure instanceof BaseError) return failure.shortMessage;
+  return failure instanceof Error
+    ? failure.message
+    : "The workspace action could not be completed.";
 }
 
 export function Workspace() {
@@ -67,9 +75,7 @@ export function Workspace() {
   const switchChain = useSwitchChain();
   const { data: wallet } = useWalletClient();
   const queries = useQueryClient();
-  const [records, setRecords] = useState<Record[]>([]);
-  const [view, setView] = useState<View>("register");
-  const [active, setActive] = useState<Record>();
+  const [screen, setScreen] = useState<Screen>({ view: "register" });
   const [inspectAddress, setInspectAddress] = useState("");
   const [review, setReview] = useState<Review>();
   const [status, setStatus] = useState("");
@@ -78,87 +84,70 @@ export function Workspace() {
   const inFlight = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
-  const walletReady = !!account && chainId === localChain.id && !!wallet;
-  const tender = useQuery({
-    queryKey: ["tender", active?.address, account],
-    queryFn: () => loadTender(active!.address, account),
-    enabled: view === "tender" && !!active,
-    ...poll,
+  const walletReady = !!account && chainId === tenderChain.id && !!wallet;
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: () => api<{ wallet: Address | null }>("auth/session"),
+    retry: false,
+  });
+  const signedIn =
+    !!walletReady &&
+    !!session.data?.wallet &&
+    isAddressEqual(session.data.wallet, account);
+  const draftsKey = ["drafts", account];
+  const draftList = useQuery({
+    queryKey: draftsKey,
+    queryFn: () => api<{ drafts: DraftRecord[] }>("tender-drafts"),
+    enabled: signedIn,
+    retry: false,
   });
   const register = useQuery({
-    queryKey: ["tender-register", records, account],
+    queryKey: ["register", account],
     queryFn: async () => {
-      const results = await Promise.allSettled(
-        records.map((record) => loadTender(record.address, account)),
+      const { tenders } = await api<{ tenders: TenderRecord[] }>("tenders");
+      const states = await Promise.allSettled(
+        tenders.map((record) => loadTender(record.address, account)),
       );
-      return results.map((result, index) => ({
-        record: records[index],
-        tender: result.status === "fulfilled" ? result.value : undefined,
-      }));
+      return tenders.map((record, index) => {
+        const state = states[index];
+        return {
+          record,
+          tender: state.status === "fulfilled" ? state.value : undefined,
+        };
+      });
     },
-    enabled: view === "register" && records.length > 0,
+    enabled: signedIn && screen.view === "register",
     ...poll,
   });
 
+  const activeAddress = screen.view === "tender" ? screen.address : undefined;
+  const tender = useQuery({
+    queryKey: ["tender", activeAddress, account],
+    queryFn: () => loadTender(activeAddress!, account),
+    enabled: !!activeAddress,
+    ...poll,
+  });
+  const metadata = useQuery({
+    queryKey: ["metadata", activeAddress, account],
+    queryFn: () => api<TenderRecord>(`tenders/${activeAddress}`),
+    enabled: !!activeAddress && signedIn,
+    retry: false,
+  });
+  const selectedDraft =
+    screen.view === "create" && screen.draftId
+      ? draftList.data?.drafts.find((draft) => draft.id === screen.draftId)
+      : undefined;
+
   useEffect(() => {
-    setRecords(readRegister());
-    function restoreLocation() {
-      const hash = location.hash.slice(1);
-      if (hash === "create") {
-        setView("create");
-      } else if (isAddress(hash)) {
-        const address = getAddress(hash);
-        setActive(
-          readRegister().find((item) =>
-            isAddressEqual(item.address, address),
-          ) ?? {
-            address,
-            title: shortAddress(address),
-          },
-        );
-        setView("tender");
-      } else {
-        setView("register");
-      }
-    }
-    restoreLocation();
-    window.addEventListener("hashchange", restoreLocation);
-    return () => window.removeEventListener("hashchange", restoreLocation);
+    const change = () => setScreen(readLocation());
+    change();
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
   }, []);
 
   useEffect(() => {
     if (review && !dialog.current?.open) dialog.current?.showModal();
   }, [review]);
-
-  function move(next: View) {
-    setError("");
-    setStatus("");
-    location.hash = next === "create" ? "create" : "tenders";
-  }
-
-  function open(record: Record) {
-    setActive(record);
-    setError("");
-    setStatus("");
-    location.hash = record.address;
-  }
-
-  function remember(record: Record) {
-    const next = [
-      ...readRegister().filter(
-        (item) => !isAddressEqual(item.address, record.address),
-      ),
-      record,
-    ];
-    setRecords(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      setError(
-        "This browser could not save the tender to the local register. Copy its contract address to reopen it.",
-      );
-    }
-  }
 
   function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,24 +156,19 @@ export function Workspace() {
       setError("Enter a valid tender contract address.");
       return;
     }
-    const address = getAddress(value);
-    open(
-      records.find((record) => isAddressEqual(record.address, address)) ?? {
-        address,
-        title: shortAddress(address),
-      },
-    );
+    setError("");
+    location.hash = getAddress(value);
   }
 
   async function getSigner() {
     if (!walletReady || !wallet || !account)
-      throw new Error("Connect a wallet on the local test network.");
+      throw new Error(`Connect a wallet on ${tenderChain.name}.`);
     const [network, addresses] = await Promise.all([
       wallet.getChainId(),
       wallet.getAddresses(),
     ]);
     if (
-      network !== localChain.id ||
+      network !== tenderChain.id ||
       !addresses[0] ||
       !isAddressEqual(addresses[0], account)
     ) {
@@ -195,28 +179,15 @@ export function Workspace() {
     return { wallet, account };
   }
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
-    if (!review || inFlight.current) return;
+  async function run(action: () => Promise<void>) {
+    if (inFlight.current) return;
     inFlight.current = true;
-    dialog.current?.close();
-    setReview(undefined);
     setBusy(true);
     setError("");
-    setStatus("Checking the latest chain state…");
     try {
-      await review.execute();
-      await queries.invalidateQueries({ queryKey: ["tender"] });
-      await queries.invalidateQueries({ queryKey: ["tender-register"] });
-      setStatus("Transaction confirmed.");
+      await action();
     } catch (failure) {
-      setError(
-        failure instanceof BaseError
-          ? failure.shortMessage
-          : failure instanceof Error
-            ? failure.message
-            : "The transaction could not be completed.",
-      );
+      setError(message(failure));
       setStatus("");
     } finally {
       inFlight.current = false;
@@ -224,52 +195,192 @@ export function Workspace() {
     }
   }
 
-  function deploy(deployment: Deployment) {
+  function signIn() {
+    return run(async () => {
+      const signer = await getSigner();
+      setStatus("Preparing wallet sign-in…");
+      const challenge = await api<{ message: string; nonce: string }>(
+        "auth/nonce",
+        {
+          method: "POST",
+          data: { address: signer.account },
+        },
+      );
+      setStatus("Awaiting wallet signature…");
+      const signature = await signer.wallet.signMessage({
+        account: signer.account,
+        message: challenge.message,
+      });
+      const verified = await api<{ wallet: Address }>("auth/verify", {
+        method: "POST",
+        data: { nonce: challenge.nonce, signature },
+      });
+      queries.setQueryData(["session"], verified);
+      setStatus("");
+    });
+  }
+
+  function signOut() {
+    return run(async () => {
+      await api("auth/logout", { method: "POST" });
+      queries.setQueryData(["session"], { wallet: null });
+      await disconnect.mutateAsync();
+      setStatus("");
+    });
+  }
+
+  function cacheDraft(draft: DraftRecord) {
+    queries.setQueryData<{ drafts: DraftRecord[] }>(draftsKey, (previous) => ({
+      drafts: [
+        draft,
+        ...(previous?.drafts ?? []).filter((entry) => entry.id !== draft.id),
+      ],
+    }));
+  }
+
+  async function publish(draft: DraftRecord, hash: Hash) {
+    const record = await api<TenderRecord>("tenders/register", {
+      method: "POST",
+      data: { draftId: draft.id, hash },
+    });
+    clearPendingHash(draft.id);
+    queries.setQueryData(
+      ["metadata", getAddress(record.address), account],
+      record,
+    );
+    queries.setQueryData<{ drafts: DraftRecord[] }>(draftsKey, (previous) => ({
+      drafts: (previous?.drafts ?? []).filter((entry) => entry.id !== draft.id),
+    }));
+    location.hash = getAddress(record.address);
+    await queries.invalidateQueries({ queryKey: ["register"] });
+  }
+
+  async function recover(draft: DraftRecord, hash: Hash) {
+    await publish(draft, hash);
+    setStatus("Deployment registered.");
+  }
+
+  async function release(draft: DraftRecord) {
+    await api(`tender-drafts/${draft.id}/release`, {
+      method: "POST",
+      data: { rejected: false },
+    });
+    clearPendingHash(draft.id);
+    await draftList.refetch();
+  }
+
+  function deploy(draft: DraftRecord) {
+    const specHash = draft.specificationHash;
+    if (!specHash) {
+      setError("Verify the specification before deploying.");
+      return;
+    }
+    const terms = draft.terms;
+    const args = [
+      specHash,
+      terms.arbiter,
+      terms.suppliers,
+      {
+        commitDeadline: BigInt(terms.commitDeadline),
+        revealDeadline: BigInt(terms.revealDeadline),
+        fundingDeadline: BigInt(terms.fundingDeadline),
+        deliveryDuration: BigInt(terms.deliveryDuration),
+        reviewDuration: BigInt(terms.reviewDuration),
+        arbitrationDuration: BigInt(terms.arbitrationDuration),
+      },
+    ] as const;
+    const expected = encodeDeployData({
+      abi: tenderAbi,
+      bytecode: tenderBytecode,
+      args,
+    });
     setReview({
       title: "Review deployment",
-      copy: `Publish “${deployment.title}” for ${deployment.suppliers.length} supplier wallets. Bidding closes ${dateTime(deployment.terms.commitDeadline)} Sri Lanka time. Your wallet will show the network fee.`,
+      copy: `Publish “${terms.title}” for ${terms.suppliers.length} supplier wallets. Commit closes ${dateTime(BigInt(terms.commitDeadline))} and reveal closes ${dateTime(BigInt(terms.revealDeadline))} Sri Lanka time.`,
       execute: async () => {
         const signer = await getSigner();
-        const block = await rpc.getBlock();
-        if (block.timestamp >= deployment.terms.commitDeadline) {
+        await rpc.estimateGas({ account: signer.account, data: expected });
+        const { data } = await api<{ data: Hex }>(
+          `tender-drafts/${draft.id}/prepare`,
+          {
+            method: "POST",
+            data: { revision: draft.revision },
+          },
+        );
+        cacheDraft({ ...draft, prepared: true });
+        location.hash = `draft/${draft.id}`;
+        if (data.toLowerCase() !== expected.toLowerCase()) {
+          await api(`tender-drafts/${draft.id}/release`, {
+            method: "POST",
+            data: { rejected: true },
+          });
+          await draftList.refetch();
           throw new Error(
-            "The bidding deadline has passed on the local chain. Choose new deadlines.",
+            "The prepared contract terms changed. Reopen the draft.",
           );
         }
-        const args = [
-          deployment.specificationHash,
-          deployment.arbiter,
-          deployment.suppliers,
-          deployment.terms,
-        ] as const;
-        const request = {
-          abi: tenderAbi,
-          bytecode: tenderBytecode,
-          args,
-          account: signer.account,
-        } as const;
-        await rpc.estimateGas({
-          account: signer.account,
-          data: encodeDeployData(request),
-        });
         setStatus("Awaiting wallet signature…");
-        const hash = await signer.wallet.deployContract(request);
+        let hash: Hash;
+        try {
+          hash = await signer.wallet.deployContract({
+            account: signer.account,
+            abi: tenderAbi,
+            bytecode: tenderBytecode,
+            args,
+          });
+        } catch (failure) {
+          if (
+            failure instanceof BaseError &&
+            failure.walk(
+              (cause) =>
+                cause instanceof Error &&
+                cause.name === "UserRejectedRequestError",
+            )
+          ) {
+            await api(`tender-drafts/${draft.id}/release`, {
+              method: "POST",
+              data: { rejected: true },
+            });
+            await draftList.refetch();
+          }
+          throw failure;
+        }
+        savePendingHash(draft.id, hash);
+        cacheDraft({ ...draft, prepared: true, deploymentHash: hash });
         setStatus(`Deployment pending • ${shortAddress(hash)}`);
+        await api(`tender-drafts/${draft.id}/deployment`, {
+          method: "POST",
+          data: { hash },
+        });
         const receipt = await rpc.waitForTransactionReceipt({ hash });
-        if (receipt.status !== "success" || !receipt.contractAddress)
-          throw new Error("The deployment reverted.");
-        const record = {
-          address: receipt.contractAddress,
-          title: deployment.title,
-          quantity: deployment.quantity,
-        };
-        open(record);
-        remember(record);
+        if (receipt.status !== "success")
+          throw new Error(
+            "The deployment reverted. Release the draft before retrying.",
+          );
+        await publish(draft, hash);
       },
     });
   }
 
-  const rows = register.data ?? [];
+  function confirm(event: FormEvent) {
+    event.preventDefault();
+    if (!review || inFlight.current) return;
+    dialog.current?.close();
+    setReview(undefined);
+    return run(async () => {
+      setStatus("Checking the latest chain state…");
+      await review.execute();
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: ["tender"] }),
+        queries.invalidateQueries({ queryKey: ["register"] }),
+        queries.invalidateQueries({ queryKey: ["documents"] }),
+        queries.invalidateQueries({ queryKey: ["activity"] }),
+      ]);
+      setStatus("Transaction confirmed.");
+    });
+  }
+
+  const rows = signedIn ? (register.data ?? []) : [];
   const activeCount = rows.filter(
     (row) => row.tender && row.tender.stage !== 7,
   ).length;
@@ -277,7 +388,8 @@ export function Workspace() {
     (sum, row) => sum + (row.tender?.escrowHeld ?? 0n),
     0n,
   );
-  const changedWallet = connect.error?.message || switchChain.error?.message;
+  const currentError =
+    error || connect.error?.message || switchChain.error?.message;
 
   return (
     <>
@@ -292,26 +404,39 @@ export function Workspace() {
         </a>
         <div className="top-meta">
           <span className="wallet-status">
-            {account && chainId !== localChain.id
+            {account && chainId !== tenderChain.id
               ? "Wrong network"
-              : "Local test network"}
+              : tenderChain.name}
           </span>
           {account ? (
             <>
-              {chainId !== localChain.id && (
+              {chainId !== tenderChain.id && (
                 <button
                   className="btn primary"
                   type="button"
-                  onClick={() => switchChain.mutate({ chainId: localChain.id })}
+                  onClick={() =>
+                    switchChain.mutate({ chainId: tenderChain.id })
+                  }
                 >
                   Switch network
+                </button>
+              )}
+              {chainId === tenderChain.id && !signedIn && (
+                <button
+                  className="btn primary"
+                  type="button"
+                  disabled={!walletReady || busy || session.isLoading}
+                  onClick={signIn}
+                >
+                  Sign in
                 </button>
               )}
               <button
                 className="wallet"
                 type="button"
                 title="Disconnect wallet"
-                onClick={() => disconnect.mutate()}
+                disabled={busy}
+                onClick={() => (signedIn ? signOut() : disconnect.mutate())}
               >
                 <span className="avatar" aria-hidden="true">
                   W
@@ -327,9 +452,7 @@ export function Workspace() {
               onClick={() =>
                 connectors[0]
                   ? connect.mutate({ connector: connectors[0] })
-                  : setError(
-                      "Install an injected Ethereum wallet such as MetaMask.",
-                    )
+                  : setError("Install an injected Ethereum wallet.")
               }
             >
               {connect.isPending ? "Connecting…" : "Connect wallet"}
@@ -344,20 +467,20 @@ export function Workspace() {
               <span className="nav-label">Workspace</span>
               <a
                 href="#tenders"
-                aria-current={view === "register" ? "page" : undefined}
+                aria-current={screen.view === "register" ? "page" : undefined}
               >
                 <i className="nav-dot" />
                 Tender register
               </a>
               <a
                 href="#create"
-                aria-current={view === "create" ? "page" : undefined}
+                aria-current={screen.view === "create" ? "page" : undefined}
               >
                 <i className="nav-dot" />
                 Create tender
               </a>
-              {view === "tender" && active && (
-                <a href={`#${active.address}`} aria-current="page">
+              {activeAddress && (
+                <a href={`#${activeAddress}`} aria-current="page">
                   <i className="nav-dot" />
                   Tender workspace
                 </a>
@@ -365,14 +488,14 @@ export function Workspace() {
             </div>
           </nav>
           <div className="rail-footer">
-            <strong>Procurement workspace</strong>Hardhat · chain{" "}
-            {localChain.id}
+            <strong>Procurement workspace</strong>
+            {tenderChain.name} · chain {tenderChain.id}
           </div>
         </aside>
         <main>
-          {(error || changedWallet) && (
+          {currentError && (
             <p className="notice warning" role="alert">
-              {error || changedWallet}
+              {currentError}
             </p>
           )}
           {status && (
@@ -380,7 +503,7 @@ export function Workspace() {
               {status}
             </p>
           )}
-          {view === "register" && (
+          {screen.view === "register" && (
             <>
               <div className="crumb">Procurement workspace</div>
               <Hero
@@ -394,27 +517,35 @@ export function Workspace() {
               />
               <div className="metric-line">
                 <div className="panel">
-                  <small>Saved tenders</small>
-                  <strong>{records.length}</strong>
+                  <small>My tenders</small>
+                  <strong>{signedIn ? rows.length : "—"}</strong>
                 </div>
                 <div className="panel">
                   <small>Active tenders</small>
-                  <strong>{register.isLoading ? "…" : activeCount}</strong>
+                  <strong>{signedIn ? activeCount : "—"}</strong>
                 </div>
                 <div className="panel">
                   <small>Escrow held</small>
-                  <strong>{formatEther(held)} ETH</strong>
+                  <strong>{signedIn ? `${formatEther(held)} ETH` : "—"}</strong>
                 </div>
               </div>
               <section className="panel register">
                 <div className="register-head">
-                  <h2>Local tenders</h2>
+                  <h2>My tenders</h2>
                 </div>
-                {register.isLoading ? (
-                  <p className="empty">Reading tenders from the local chain…</p>
-                ) : rows.length === 0 ? (
+                {!signedIn ? (
                   <p className="empty">
-                    Create a tender or open an existing contract by address.
+                    Sign in to see tenders linked to your wallet.
+                  </p>
+                ) : register.isError ? (
+                  <p className="empty" role="alert">
+                    {message(register.error)}
+                  </p>
+                ) : register.isLoading ? (
+                  <p className="empty">Loading tenders…</p>
+                ) : !rows.length ? (
+                  <p className="empty">
+                    No published tenders are linked to this wallet.
                   </p>
                 ) : (
                   <div className="table-box">
@@ -428,7 +559,7 @@ export function Workspace() {
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map(({ record, tender }) => (
+                        {rows.map(({ record, tender: data }) => (
                           <tr key={record.address}>
                             <td>
                               <a
@@ -443,16 +574,13 @@ export function Workspace() {
                             </td>
                             <td>
                               <span className="pill neutral">
-                                {tender
-                                  ? outcomes[tender.outcome] ||
-                                    stages[tender.stage]
-                                  : "Unavailable"}
+                                {data
+                                  ? outcomes[data.outcome] || stages[data.stage]
+                                  : "Chain unavailable"}
                               </span>
                             </td>
                             <td>
-                              {tender?.deadline
-                                ? dateTime(tender.deadline)
-                                : "—"}
+                              {data?.deadline ? dateTime(data.deadline) : "—"}
                             </td>
                             <td>
                               <a className="btn" href={`#${record.address}`}>
@@ -466,10 +594,23 @@ export function Workspace() {
                   </div>
                 )}
               </section>
-              <section className="panel pad spacer">
-                <div className="section-head">
-                  <h2>Inspect a tender</h2>
-                </div>
+              {signedIn && !!draftList.data?.drafts.length && (
+                <Panel title="Tender drafts" className="spacer">
+                  <Details
+                    rows={draftList.data.drafts.map((draft) => [
+                      draft.terms.title,
+                      <a
+                        key={draft.id}
+                        className="btn"
+                        href={`#draft/${draft.id}`}
+                      >
+                        {draft.prepared ? "Recover deployment" : "Open draft"}
+                      </a>,
+                    ])}
+                  />
+                </Panel>
+              )}
+              <Panel title="Inspect a tender" className="spacer">
                 <form onSubmit={inspect}>
                   <label className="field">
                     Contract address
@@ -488,33 +629,46 @@ export function Workspace() {
                     </button>
                   </div>
                 </form>
-              </section>
+              </Panel>
             </>
           )}
-          {view === "create" && (
-            <CreateTender
-              account={account}
-              walletReady={walletReady}
-              busy={busy}
-              onBack={() => move("register")}
-              onReview={deploy}
-            />
-          )}
-          {view === "tender" && active && (
+          {screen.view === "create" &&
+            (screen.draftId && (!selectedDraft || !signedIn) ? (
+              <p className="empty">
+                {!signedIn
+                  ? "Sign in with the wallet that owns this draft."
+                  : draftList.isLoading
+                    ? "Loading draft…"
+                    : "Draft unavailable."}
+              </p>
+            ) : (
+              <CreateTender
+                key={`${account ?? ""}:${screen.draftId ?? "new"}:${selectedDraft?.prepared ?? false}`}
+                account={account}
+                ready={signedIn}
+                existing={selectedDraft}
+                busy={busy}
+                onBack={() => {
+                  location.hash = "tenders";
+                  void draftList.refetch();
+                }}
+                onReview={deploy}
+                onSaved={(draft) => {
+                  cacheDraft(draft);
+                  setStatus("Draft saved.");
+                }}
+                onRecover={recover}
+                onRelease={release}
+              />
+            ))}
+          {activeAddress && (
             <>
               {tender.isLoading && (
-                <p className="empty">
-                  Reading the tender from the local chain…
-                </p>
+                <p className="empty">Reading the tender from the chain…</p>
               )}
               {tender.error && (
-                <section className="panel pad">
-                  <h2>Could not read tender</h2>
-                  <p className="spacer">
-                    {tender.error instanceof BaseError
-                      ? tender.error.shortMessage
-                      : tender.error.message}
-                  </p>
+                <Panel title="Could not read tender">
+                  <p>{message(tender.error)}</p>
                   <div className="actions">
                     <button
                       className="btn"
@@ -527,26 +681,24 @@ export function Workspace() {
                       Back to register
                     </a>
                   </div>
-                </section>
+                </Panel>
               )}
               {tender.data && (
                 <TenderView
-                  key={`${active.address}:${account ?? ""}`}
+                  key={`${activeAddress}:${account ?? ""}`}
                   tender={tender.data}
-                  title={active.title}
-                  quantity={active.quantity}
+                  title={
+                    signedIn
+                      ? (metadata.data?.title ?? shortAddress(activeAddress))
+                      : shortAddress(activeAddress)
+                  }
+                  quantity={signedIn ? metadata.data?.quantity : undefined}
                   account={account ?? zeroAddress}
+                  signedIn={signedIn}
                   canWrite={walletReady && !busy}
                   onReview={setReview}
                   getSigner={getSigner}
                   onStatus={setStatus}
-                  save={
-                    records.some((record) =>
-                      isAddressEqual(record.address, active.address),
-                    )
-                      ? undefined
-                      : () => remember(active)
-                  }
                 />
               )}
             </>
@@ -565,7 +717,7 @@ export function Workspace() {
             <div className="spacer">
               <Details
                 rows={[
-                  ["Network", "Local Hardhat"],
+                  ["Network", tenderChain.name],
                   [
                     "Signing wallet",
                     account ? shortAddress(account) : "Disconnected",

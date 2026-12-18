@@ -11,12 +11,12 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { localChain } from "./providers";
+import { publicRpcUrl, tenderChain } from "../lib/network";
 import { tenderAbi } from "../generated/tender-escrow";
 
 export const rpc = createPublicClient({
-  chain: localChain,
-  transport: http(process.env.NEXT_PUBLIC_RPC_URL),
+  chain: tenderChain,
+  transport: http(publicRpcUrl),
 });
 
 export const stages = [
@@ -124,6 +124,7 @@ export async function loadTender(address: Address, account?: Address) {
     fundingDeadline,
     deadline: deadlines[stage],
     timestamp: block.timestamp,
+    blockNumber: block.number,
   };
 }
 
@@ -166,7 +167,7 @@ export function prepareBackup(
 ): BidBackup {
   return {
     version: 1,
-    chainId: localChain.id,
+    chainId: tenderChain.id,
     tender,
     supplier,
     amountWei: amount.toString(),
@@ -183,7 +184,7 @@ export function restoreBackup(
   const data = JSON.parse(source);
   if (
     data?.version !== 1 ||
-    data.chainId !== localChain.id ||
+    data.chainId !== tenderChain.id ||
     typeof data.tender !== "string" ||
     !isAddress(data.tender) ||
     !isAddressEqual(getAddress(data.tender), tender) ||

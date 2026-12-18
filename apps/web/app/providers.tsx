@@ -4,14 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { createConfig, http, WagmiProvider } from "wagmi";
 import { injected } from "wagmi/connectors";
-import { hardhat } from "viem/chains";
-
-export const localChain = hardhat;
+import { publicRpcUrl, tenderChain } from "../lib/network";
 
 const config = createConfig({
-  chains: [localChain],
+  chains: [tenderChain],
   connectors: [injected()],
-  transports: { [localChain.id]: http(process.env.NEXT_PUBLIC_RPC_URL) },
+  transports: { 31337: http(publicRpcUrl), 11155111: http(publicRpcUrl) },
   ssr: true,
 });
 

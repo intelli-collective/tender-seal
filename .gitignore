@@ -9,3 +9,6 @@ out/
 apps/web/generated/
 
 next-env.d.ts
+
+playwright-report/
+test-results/

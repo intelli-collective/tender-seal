@@ -1,0 +1,11 @@
+node_modules/
+artifacts/
+cache/
+out/
+.next/
+*.tsbuildinfo
+.env*
+!.env.example
+apps/web/generated/
+
+next-env.d.ts
